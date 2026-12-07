@@ -101,7 +101,7 @@ class Conductor:
         if not players or len(names) != len(players):
             raise ValueError("Percussionists must have distinct names")
         if piece.beats_per_bar != 4:
-            raise ValueError("Percussion improvisation requires 4/4")
+            raise ValueError("The percussion timeline requires four reference beats per bar")
 
         independent = [player for player in players if player.unison_with is None]
         followers = {

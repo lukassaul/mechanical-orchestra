@@ -38,43 +38,43 @@ def create_percussionists(soundfont: Path) -> tuple[Percussionist, ...]:
             accent_ratio=0.48, entrance=0.06,
         ),
         Percussionist(
-            "shaker1", factory.create("drums"), (82,), (0, 4, 8, 12),
+            "shaker1", factory.create("drums"), (82,), (0, 4, 8, 12, 16, 20),
             repeat_bars=10, initial_bars=4, velocity=84,
             double_chance=0.29, miss_chance=0.06, offbeat_chance=0.58, offset=2,
-            entrance=0.13,
+            entrance=0.13, pulses_per_bar=6,
         ),
         Percussionist(
-            "conga1", factory.create("drums"), (64, 63), (4, 12),
+            "conga1", factory.create("drums"), (64, 63), (0, 12),
             repeat_bars=12, initial_bars=10, velocity=97,
             double_chance=0.24, miss_chance=0.10, offbeat_chance=0.50,
-            offset=-1, accent_ratio=0.8, entrance=0.19,
+            offset=-1, accent_ratio=0.8, entrance=0.19, pulses_per_bar=6,
         ),
         Percussionist(
-            "woodblock1", factory.create("drums"), (76,), (12,),
+            "woodblock1", factory.create("drums"), (76,), (20,),
             repeat_bars=16, initial_bars=14, velocity=88,
             double_chance=0.27, miss_chance=0.14, offbeat_chance=0.64,
-            offset=-1, gain=0.8, entrance=0.26,
+            offset=-1, gain=0.8, entrance=0.26, pulses_per_bar=6,
         ),
     )
     accent_voices = (
-        ("vibraslap1", 58, 0.32, 0.15),
-        ("guiro1", 73, 0.39, 0.24),
-        ("triangle1", 80, 0.45, 0.14),
-        ("agogo1", 67, 0.58, 0.18),
-        ("cuica1", 78, 0.65, 0.14),
-        ("cabasa1", 69, 0.71, 0.25),
-        ("claves1", 75, 0.77, 0.22),
-        ("splash1", 55, 0.84, 0.12),
-        ("cowbell1", 56, 0.90, 0.18),
+        ("vibraslap1", 58, 0.32, 0.15, 6),
+        ("guiro1", 73, 0.39, 0.24, 6),
+        ("triangle1", 80, 0.45, 0.14, 4),
+        ("agogo1", 67, 0.58, 0.18, 6),
+        ("cuica1", 78, 0.65, 0.14, 6),
+        ("cabasa1", 69, 0.71, 0.25, 6),
+        ("claves1", 75, 0.77, 0.22, 4),
+        ("splash1", 55, 0.84, 0.12, 6),
+        ("cowbell1", 56, 0.90, 0.18, 4),
     )
     accents = tuple(
         Percussionist(
-            name, factory.create("drums"), (pitch,), (0, 4, 8, 12),
+            name, factory.create("drums"), (pitch,), tuple(range(0, pulses * 4, 4)),
             repeat_bars=1, initial_bars=1, velocity=94,
             double_chance=0, miss_chance=0, offbeat_chance=0,
-            gain=0.8, entrance=entrance, bar_chance=bar_chance,
+            gain=0.8, entrance=entrance, bar_chance=bar_chance, pulses_per_bar=pulses,
         )
-        for name, pitch, entrance, bar_chance in accent_voices
+        for name, pitch, entrance, bar_chance, pulses in accent_voices
     )
     low_tom = Percussionist(
         "low-tom1", factory.create("drums"), (41,), (0, 8),
@@ -92,7 +92,7 @@ def create_percussionists(soundfont: Path) -> tuple[Percussionist, ...]:
 def main() -> None:
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--bars", type=int, default=32, help="Improvised bars before the ending")
-    parser.add_argument("--bpm", type=float, default=120)
+    parser.add_argument("--bpm", type=float, default=120, help="Tempo of the four-pulse group")
     parser.add_argument("--seed", type=int, default=0, help="Seed for repeatable improvisation")
     parser.add_argument("--solo", type=int, default=5, choices=range(1, 11),
                         help="1 plays straight; 10 favors offbeats and frequent changes")

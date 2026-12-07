@@ -1,3 +1,4 @@
+from math import isclose
 from pathlib import Path
 from random import Random
 
@@ -51,12 +52,12 @@ def test_simultaneous_switches_get_previous_measures(monkeypatch):
     assert kick[1][0] == {"hi-hat1": hat[0][1]}
 
 
-def test_borrowing_copies_rhythm_and_uses_own_instrument_pitch():
+def test_borrowing_snaps_to_receiving_grid_and_uses_own_instrument_pitch():
     shaker = PLAYERS[3]
     donor = (MidiEvent(0.25, 42, 100, True), MidiEvent(0.35, 42, 0, False),
              MidiEvent(2.5, 42, 75, True), MidiEvent(2.6, 42, 0, False))
     measure = shaker.choose_measure(PercussionDirection(), {"hi-hat1": donor}, Random(31))
-    assert onsets(measure, 0) == (0.25, 2.5)
+    assert onsets(measure, 0) == (1 / 3, 2.5)
     assert {event.pitch for event in measure} == {82}
 
 
@@ -66,7 +67,7 @@ def test_straight_and_solo_change_pattern_timing():
     groove = [player for player in PLAYERS if player.bar_chance is None]
     for player in groove:
         measure = player.choose_measure(straight, {}, Random(0))
-        assert onsets(measure, 0) == tuple(step / 4 for step in player.anchors)
+        assert onsets(measure, 0) == tuple(step / player.pulses_per_bar for step in player.anchors)
         assert player.repeat_length(straight) > player.repeat_length(solo) == 2
     assert {player.first_change(player.repeat_length(solo)) for player in groove} == {1, 2}
 
@@ -105,3 +106,23 @@ def test_toms_share_every_hit_even_when_followers_are_listed_first():
     assert {take.events[0].pitch for take in toms} == {41, 45, 50}
     assert hit_times[0] == hit_times[1] == hit_times[2]
     assert len(hit_times[0]) > 5
+
+
+def test_nine_players_on_each_grid_share_the_same_barlines():
+    direction = PercussionDirection(solo=10)
+    piece = Piece(bars=32)
+    composition = Conductor().conduct_percussion(piece, PLAYERS, direction, seed=3)
+    pulse_counts = [track.instrumentalist.player.pulses_per_bar for track in composition.tracks]
+    assert sorted(pulse_counts) == [4] * 9 + [6] * 9
+
+    for track in composition.tracks:
+        take = track.instrumentalist
+        pulses = take.player.pulses_per_bar
+        steps = [event.beat * pulses for event in take.events if event.on]
+        assert all(isclose(step, round(step), abs_tol=1e-8) for step in steps)
+
+    shaker = PLAYERS[3]
+    straight = shaker.choose_measure(PercussionDirection(solo=1), {}, Random(0))
+    assert onsets(straight, 0) == tuple(pulse * 4 / 6 for pulse in range(6))
+    velocities = [event.velocity for event in straight if event.on]
+    assert velocities[0] == velocities[3] > max(velocities[1:3] + velocities[4:])

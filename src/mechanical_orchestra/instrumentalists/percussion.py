@@ -1,4 +1,4 @@
-"""One-measure percussion improvisation on a sixteenth-note grid."""
+"""One-measure percussion improvisation with four subdivisions per pulse."""
 
 from __future__ import annotations
 
@@ -48,6 +48,7 @@ class Percussionist:
     entrance: float = 0.0
     bar_chance: float | None = None
     unison_with: str | None = None
+    pulses_per_bar: int = 4
 
     def repeat_length(self, direction: PercussionDirection) -> int:
         if self.bar_chance is not None:
@@ -70,21 +71,22 @@ class Percussionist:
         *,
         entering: bool = False,
     ) -> tuple[MidiEvent, ...]:
+        steps_per_bar = self.pulses_per_bar * 4
         if self.bar_chance is not None:
             if not entering and rng.random() >= self.bar_chance:
                 return ()
             step = rng.choice(self.anchors)
             if direction.solo > 1 and rng.random() < (direction.solo - 1) / 9:
-                step = min(15, max(0, step + self.offset))
+                step = min(steps_per_bar - 1, max(0, step + self.offset))
             return self._measure({step: self.velocity})
 
         if direction.solo == 1:
-            return self._measure(dict.fromkeys(self.anchors, self.velocity))
+            return self._measure({step: self.anchor_velocity(step) for step in self.anchors})
 
         candidates = [measure for measure in previous.values() if measure]
         if not entering and candidates and rng.random() < 0.08:
             return self._measure({
-                round(event.beat * 4): self.velocity
+                min(steps_per_bar - 1, round(event.beat * self.pulses_per_bar)): self.velocity
                 for event in rng.choice(candidates) if event.on
             })
 
@@ -95,15 +97,23 @@ class Percussionist:
             roll = rng.random()
             if roll < self.miss_chance * activity:
                 continue
+            velocity = self.anchor_velocity(anchor)
             if offbeat_activity and rng.random() < self.offbeat_chance * offbeat_activity:
-                anchor = min(15, max(0, anchor + self.offset))
-            hits[anchor] = self.velocity
+                anchor = min(steps_per_bar - 1, max(0, anchor + self.offset))
+            hits[anchor] = velocity
             if roll < (self.miss_chance + self.double_chance) * activity:
-                if 0 <= anchor + self.offset < 16:
-                    hits.setdefault(anchor + self.offset, round(self.velocity * self.accent_ratio))
+                if 0 <= anchor + self.offset < steps_per_bar:
+                    hits.setdefault(anchor + self.offset, round(velocity * self.accent_ratio))
         if entering and not hits:
-            hits[self.anchors[0]] = self.velocity
+            step = self.anchors[0]
+            hits[step] = self.anchor_velocity(step)
         return self._measure(hits)
+
+    def anchor_velocity(self, step: int) -> int:
+        # Six-pulse bars are grouped into two sets of three pulses.
+        if self.pulses_per_bar == 6 and step % 12:
+            return round(self.velocity * 0.8)
+        return self.velocity
 
     def follow_measure(self, events: tuple[MidiEvent, ...]) -> tuple[MidiEvent, ...]:
         return tuple(replace(event, pitch=self.pitches[0]) for event in events)
@@ -112,7 +122,7 @@ class Percussionist:
         events = []
         for index, (step, velocity) in enumerate(sorted(hits.items())):
             pitch = self.pitches[index % len(self.pitches)]
-            events.extend(self.hit(step / 4, pitch, velocity))
+            events.extend(self.hit(step / self.pulses_per_bar, pitch, velocity))
         return tuple(events)
 
     def closing_hit(self, beat: float) -> tuple[MidiEvent, MidiEvent]:

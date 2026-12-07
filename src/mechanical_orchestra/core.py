@@ -96,36 +96,60 @@ class Conductor:
         *,
         seed: int,
     ) -> Composition:
-        """Exchange previous measures at barlines and cue a five-hit ending."""
+        """Cue entrances, exchange previous measures, and close with five hits."""
         names = {player.name for player in players}
         if not players or len(names) != len(players):
             raise ValueError("Percussionists must have distinct names")
         if piece.beats_per_bar != 4:
             raise ValueError("Percussion improvisation requires 4/4")
 
-        rngs = {name: Random(f"{seed}:{name}") for name in names}
-        repeats = {player.name: player.repeat_length(direction) for player in players}
+        independent = [player for player in players if player.unison_with is None]
+        followers = {
+            player.name: player.unison_with for player in players if player.unison_with is not None
+        }
+        if set(followers.values()) - {player.name for player in independent}:
+            raise ValueError("Unison players must follow an independent percussionist")
+
+        rngs = {player.name: Random(f"{seed}:{player.name}") for player in independent}
+        entrances = {
+            player.name: round((piece.bars - 1) * player.entrance) for player in independent
+        }
+        repeats = {player.name: player.repeat_length(direction) for player in independent}
         next_change = {
-            player.name: player.first_change(repeats[player.name]) for player in players
+            player.name: entrances[player.name] + player.first_change(repeats[player.name])
+            for player in independent
         }
         previous: dict[str, tuple[MidiEvent, ...]] = {}
         takes: dict[str, list[MidiEvent]] = {name: [] for name in names}
 
         for bar in range(piece.bars):
             current = {}
-            for player in players:
+            for player in independent:
                 name = player.name
-                if bar == 0 or bar == next_change[name]:
-                    peers = {other: previous[other] for other in sorted(previous) if other != name}
-                    current[name] = player.choose_measure(direction, peers, rngs[name])
-                    if bar:
+                if bar < entrances[name]:
+                    continue
+                entering = bar == entrances[name]
+                if entering or bar == next_change[name]:
+                    peers = {
+                        other: previous[other] for other in sorted(previous)
+                        if other != name and followers.get(other) != name
+                    }
+                    current[name] = player.choose_measure(
+                        direction, peers, rngs[name], entering=entering
+                    )
+                    if not entering:
                         next_change[name] += repeats[name]
                 else:
                     current[name] = previous[name]
-                bar_start = bar * piece.beats_per_bar
-                takes[name].extend(
-                    replace(event, beat=bar_start + event.beat) for event in current[name]
-                )
+
+            for player in players:
+                leader = followers.get(player.name)
+                if leader is not None and leader in current:
+                    current[player.name] = player.follow_measure(current[leader])
+
+            bar_start = bar * piece.beats_per_bar
+            for name, measure in current.items():
+                takes[name].extend(replace(event, beat=bar_start + event.beat) for event in measure)
             previous = current
 
         # Five quarter-note hits, followed by space for the last sound to decay.

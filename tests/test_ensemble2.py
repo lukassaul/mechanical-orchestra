@@ -35,8 +35,8 @@ def test_simultaneous_switches_get_previous_measures(monkeypatch):
     received = {}
     original = Percussionist.choose_measure
 
-    def observe(player, direction, previous, rng):
-        measure = original(player, direction, previous, rng)
+    def observe(player, direction, previous, rng, *, entering=False):
+        measure = original(player, direction, previous, rng, entering=entering)
         received.setdefault(player.name, []).append((previous, measure))
         return measure
 
@@ -63,8 +63,45 @@ def test_borrowing_copies_rhythm_and_uses_own_instrument_pitch():
 def test_straight_and_solo_change_pattern_timing():
     straight = PercussionDirection(solo=1)
     solo = PercussionDirection(solo=10)
-    for player in PLAYERS:
+    groove = [player for player in PLAYERS if player.bar_chance is None]
+    for player in groove:
         measure = player.choose_measure(straight, {}, Random(0))
         assert onsets(measure, 0) == tuple(step / 4 for step in player.anchors)
         assert player.repeat_length(straight) > player.repeat_length(solo) == 2
-    assert {player.first_change(player.repeat_length(solo)) for player in PLAYERS} == {1, 2}
+    assert {player.first_change(player.repeat_length(solo)) for player in groove} == {1, 2}
+
+
+def test_18_percussionists_enter_gradually_and_accents_stay_sparse():
+    piece = Piece(bars=32)
+    composition = Conductor().conduct_percussion(
+        piece, PLAYERS, PercussionDirection(), seed=0
+    )
+    entrances = {}
+    for track in composition.tracks:
+        take = track.instrumentalist
+        first_hit = next(event for event in take.events if event.on)
+        entrances[track.name] = int(first_hit.beat // 4) + 1
+        if take.player.bar_chance is not None:
+            hit_counts = [len(onsets(take.events, bar)) for bar in range(piece.bars)]
+            assert max(hit_counts) == 1
+            active_bars = piece.bars - entrances[track.name] + 1
+            assert sum(hit_counts) < active_bars
+    assert len(entrances) == 18
+    assert {name for name, bar in entrances.items() if bar == 1} == {"hi-hat1", "kick1"}
+    assert entrances["vibraslap1"] == 11
+    assert entrances["cowbell1"] == 29
+    assert len(set(entrances.values())) == 15
+
+
+def test_toms_share_every_hit_even_when_followers_are_listed_first():
+    composition = Conductor().conduct_percussion(
+        Piece(bars=32), tuple(reversed(PLAYERS)), PercussionDirection(solo=10), seed=12
+    )
+    toms = [track.instrumentalist for track in composition.tracks if "-tom" in track.name]
+    hit_times = [
+        tuple(event.beat for event in take.events if event.on) for take in toms
+    ]
+    assert len(toms) == 3
+    assert {take.events[0].pitch for take in toms} == {41, 45, 50}
+    assert hit_times[0] == hit_times[1] == hit_times[2]
+    assert len(hit_times[0]) > 5

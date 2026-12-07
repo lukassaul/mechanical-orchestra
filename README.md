@@ -48,9 +48,9 @@ python3 -m venv .venv
 .venv/bin/python -m mechanical_orchestra.ensemble2 --bars 32 --bpm 120 --solo 5 --volume 0.75 --seed 0
 ```
 
-The six percussionists improvise one bar at a time, repeat their patterns for different lengths, and sometimes borrow another player's previous bar when they switch. The conductor ends the piece with five quarter-note hits in unison.
+The 18 percussionists enter gradually, starting with kick and hi-hat. The groove players improvise one bar at a time, repeat their patterns, and sometimes borrow another player's previous bar. Nine accent voices, including vibraslap, güiro, and cuíca, make occasional single hits after their entrances. Three toms share every onset while playing different pitches. The conductor ends the piece with all 18 players striking five quarter notes in unison.
 
-The demo writes `ensemble2.wav`. Set `--solo 1` for straight rhythms or `--solo 10` for more offbeats and two-bar repeats after each player's staggered first change. Use `--repeat-bars` to override the repeat length and `--output` to choose the WAV path.
+The demo writes `ensemble2.wav`. Set `--solo 1` for straight rhythms or `--solo 10` for more offbeats and two-bar repeats in the groove. Use `--repeat-bars` to override the repeat length for groove players and `--output` to choose the WAV path.
 
 The demo looks for GeneralUser GS first, then Debian's TimGM6mb SoundFont if installed. Use `--soundfont` to supply a different file.
 

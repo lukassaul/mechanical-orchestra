@@ -2,7 +2,7 @@
 
 from __future__ import annotations
 
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 from random import Random
 from typing import TYPE_CHECKING, Mapping
 
@@ -45,8 +45,13 @@ class Percussionist:
     offset: int = 1
     accent_ratio: float = 0.65
     gain: float = 1.0
+    entrance: float = 0.0
+    bar_chance: float | None = None
+    unison_with: str | None = None
 
     def repeat_length(self, direction: PercussionDirection) -> int:
+        if self.bar_chance is not None:
+            return 1
         if direction.repeat_bars is not None:
             return direction.repeat_bars
         if direction.solo < 5:
@@ -62,12 +67,22 @@ class Percussionist:
         direction: PercussionDirection,
         previous: Mapping[str, tuple[MidiEvent, ...]],
         rng: Random,
+        *,
+        entering: bool = False,
     ) -> tuple[MidiEvent, ...]:
+        if self.bar_chance is not None:
+            if not entering and rng.random() >= self.bar_chance:
+                return ()
+            step = rng.choice(self.anchors)
+            if direction.solo > 1 and rng.random() < (direction.solo - 1) / 9:
+                step = min(15, max(0, step + self.offset))
+            return self._measure({step: self.velocity})
+
         if direction.solo == 1:
             return self._measure(dict.fromkeys(self.anchors, self.velocity))
 
         candidates = [measure for measure in previous.values() if measure]
-        if candidates and rng.random() < 0.08:
+        if not entering and candidates and rng.random() < 0.08:
             return self._measure({
                 round(event.beat * 4): self.velocity
                 for event in rng.choice(candidates) if event.on
@@ -86,7 +101,12 @@ class Percussionist:
             if roll < (self.miss_chance + self.double_chance) * activity:
                 if 0 <= anchor + self.offset < 16:
                     hits.setdefault(anchor + self.offset, round(self.velocity * self.accent_ratio))
+        if entering and not hits:
+            hits[self.anchors[0]] = self.velocity
         return self._measure(hits)
+
+    def follow_measure(self, events: tuple[MidiEvent, ...]) -> tuple[MidiEvent, ...]:
+        return tuple(replace(event, pitch=self.pitches[0]) for event in events)
 
     def _measure(self, hits: dict[int, int]) -> tuple[MidiEvent, ...]:
         events = []

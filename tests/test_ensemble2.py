@@ -1,3 +1,4 @@
+from dataclasses import replace
 from math import isclose
 from pathlib import Path
 from random import Random
@@ -36,8 +37,10 @@ def test_simultaneous_switches_get_previous_measures(monkeypatch):
     received = {}
     original = Percussionist.choose_measure
 
-    def observe(player, direction, previous, rng, *, entering=False):
-        measure = original(player, direction, previous, rng, entering=entering)
+    def observe(player, direction, previous, rng, *, entering=False, require_hit=False):
+        measure = original(
+            player, direction, previous, rng, entering=entering, require_hit=require_hit
+        )
         received.setdefault(player.name, []).append((previous, measure))
         return measure
 
@@ -82,11 +85,18 @@ def test_18_percussionists_enter_gradually_and_accents_stay_sparse():
         take = track.instrumentalist
         first_hit = next(event for event in take.events if event.on)
         entrances[track.name] = int(first_hit.beat // 4) + 1
+        active_bars = [
+            bar for bar in range(entrances[track.name] - 1, piece.bars)
+            if onsets(take.events, bar)
+        ]
+        assert active_bars[-1] == piece.bars - 1
         if take.player.bar_chance is not None:
             hit_counts = [len(onsets(take.events, bar)) for bar in range(piece.bars)]
             assert max(hit_counts) == 1
-            active_bars = piece.bars - entrances[track.name] + 1
-            assert sum(hit_counts) < active_bars
+            assert len(active_bars) < piece.bars - entrances[track.name] + 1
+            assert all(later - earlier <= 4 for earlier, later in zip(active_bars, active_bars[1:]))
+        else:
+            assert active_bars == list(range(entrances[track.name] - 1, piece.bars))
     assert len(entrances) == 18
     assert {name for name, bar in entrances.items() if bar == 1} == {"hi-hat1", "kick1"}
     assert entrances["vibraslap1"] == 11
@@ -126,3 +136,12 @@ def test_nine_players_on_each_grid_share_the_same_barlines():
     assert onsets(straight, 0) == tuple(pulse * 4 / 6 for pulse in range(6))
     velocities = [event.velocity for event in straight if event.on]
     assert velocities[0] == velocities[3] > max(velocities[1:3] + velocities[4:])
+
+
+def test_groove_stays_active_even_if_every_anchor_would_be_missed():
+    player = replace(PLAYERS[0], miss_chance=1)
+    composition = Conductor().conduct_percussion(
+        Piece(bars=8), (player,), PercussionDirection(solo=10), seed=12
+    )
+    events = composition.tracks[0].instrumentalist.events
+    assert all(onsets(events, bar) == (0,) for bar in range(8))

@@ -70,10 +70,11 @@ class Percussionist:
         rng: Random,
         *,
         entering: bool = False,
+        require_hit: bool = False,
     ) -> tuple[MidiEvent, ...]:
         steps_per_bar = self.pulses_per_bar * 4
         if self.bar_chance is not None:
-            if not entering and rng.random() >= self.bar_chance:
+            if not (entering or require_hit) and rng.random() >= self.bar_chance:
                 return ()
             step = rng.choice(self.anchors)
             if direction.solo > 1 and rng.random() < (direction.solo - 1) / 9:
@@ -104,7 +105,7 @@ class Percussionist:
             if roll < (self.miss_chance + self.double_chance) * activity:
                 if 0 <= anchor + self.offset < steps_per_bar:
                     hits.setdefault(anchor + self.offset, round(velocity * self.accent_ratio))
-        if entering and not hits:
+        if not hits:
             step = self.anchors[0]
             hits[step] = self.anchor_velocity(step)
         return self._measure(hits)

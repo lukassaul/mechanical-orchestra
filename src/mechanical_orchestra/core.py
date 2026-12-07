@@ -121,6 +121,7 @@ class Conductor:
         }
         previous: dict[str, tuple[MidiEvent, ...]] = {}
         takes: dict[str, list[MidiEvent]] = {name: [] for name in names}
+        last_accent: dict[str, int] = {}
 
         for bar in range(piece.bars):
             current = {}
@@ -134,9 +135,16 @@ class Conductor:
                         other: previous[other] for other in sorted(previous)
                         if other != name and followers.get(other) != name
                     }
-                    current[name] = player.choose_measure(
-                        direction, peers, rngs[name], entering=entering
+                    is_accent = player.bar_chance is not None
+                    require_hit = is_accent and (
+                        bar == piece.bars - 1 or bar - last_accent.get(name, bar) > 3
                     )
+                    measure = player.choose_measure(
+                        direction, peers, rngs[name], entering=entering, require_hit=require_hit
+                    )
+                    current[name] = measure
+                    if is_accent and measure:
+                        last_accent[name] = bar
                     if not entering:
                         next_change[name] += repeats[name]
                 else:

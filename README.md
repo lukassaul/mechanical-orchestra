@@ -48,7 +48,7 @@ python3 -m venv .venv
 .venv/bin/python -m mechanical_orchestra.ensemble2 --bars 32 --bpm 120 --solo 5 --volume 0.75 --seed 0
 ```
 
-The 18 percussionists enter gradually, starting with kick and hi-hat. The groove players improvise one bar at a time, repeat their patterns, and sometimes borrow another player's previous bar. Nine accent voices, including vibraslap, güiro, and cuíca, make occasional single hits after their entrances. Three toms share every onset while playing different pitches. The conductor ends the piece with all 18 players striking five quarter notes in unison.
+The 18 percussionists enter gradually, starting with kick and hi-hat. Once they enter, the groove players play in every bar. They improvise one bar at a time, repeat their patterns, and sometimes borrow another player's previous bar. Nine accent voices, including vibraslap, güiro, and cuíca, make occasional single hits and rest for up to three consecutive bars. Three toms share every onset while playing different pitches. All 18 players are active in the final groove bar before the conductor cues five quarter-note hits in unison.
 
 Nine players count four pulses per bar, and nine count six in two groups of three. Both groups share the same barlines. `--bpm` sets the tempo of the four-pulse group and determines the shared bar length. When a player borrows a rhythm, it rounds the borrowed hits to its own grid.
 

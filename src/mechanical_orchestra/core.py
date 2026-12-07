@@ -2,12 +2,16 @@
 
 from __future__ import annotations
 
-from dataclasses import dataclass, field
+from dataclasses import dataclass, field, replace
 from pathlib import Path
-from typing import Protocol
+from random import Random
+from typing import Protocol, Sequence
 
 import numpy as np
 import soundfile as sf
+
+from .instrumentalists.percussion import PercussionDirection, Percussionist, PercussionTake
+from .musical_material import MidiEvent, Piece
 
 
 @dataclass(frozen=True)
@@ -83,6 +87,63 @@ class Conductor:
         if sample_rate <= 0:
             raise ValueError("sample_rate must be positive")
         self.sample_rate = sample_rate
+
+    def conduct_percussion(
+        self,
+        piece: Piece,
+        players: Sequence[Percussionist],
+        direction: PercussionDirection,
+        *,
+        seed: int,
+    ) -> Composition:
+        """Exchange previous measures at barlines and cue a five-hit ending."""
+        names = {player.name for player in players}
+        if not players or len(names) != len(players):
+            raise ValueError("Percussionists must have distinct names")
+        if piece.beats_per_bar != 4:
+            raise ValueError("Percussion improvisation requires 4/4")
+
+        rngs = {name: Random(f"{seed}:{name}") for name in names}
+        repeats = {player.name: player.repeat_length(direction) for player in players}
+        next_change = {
+            player.name: player.first_change(repeats[player.name]) for player in players
+        }
+        previous: dict[str, tuple[MidiEvent, ...]] = {}
+        takes: dict[str, list[MidiEvent]] = {name: [] for name in names}
+
+        for bar in range(piece.bars):
+            current = {}
+            for player in players:
+                name = player.name
+                if bar == 0 or bar == next_change[name]:
+                    peers = {other: previous[other] for other in sorted(previous) if other != name}
+                    current[name] = player.choose_measure(direction, peers, rngs[name])
+                    if bar:
+                        next_change[name] += repeats[name]
+                else:
+                    current[name] = previous[name]
+                bar_start = bar * piece.beats_per_bar
+                takes[name].extend(
+                    replace(event, beat=bar_start + event.beat) for event in current[name]
+                )
+            previous = current
+
+        # Five quarter-note hits, followed by space for the last sound to decay.
+        recording = replace(piece, bars=piece.bars + 2)
+        duration = recording.total_beats * 60 / recording.bpm
+        whole_take = PerformanceDirection(0, duration, "Percussion ensemble")
+        tracks = []
+        for player in players:
+            events = takes[player.name]
+            for beat in range(piece.total_beats, piece.total_beats + 5):
+                events.extend(player.closing_hit(beat))
+            tracks.append(Track(
+                player.name,
+                PercussionTake(player, tuple(events), recording),
+                [whole_take],
+                gain=direction.volume * player.gain,
+            ))
+        return Composition(tracks)
 
     def perform(self, composition: Composition) -> np.ndarray:
         positioned: list[tuple[np.ndarray, int]] = []

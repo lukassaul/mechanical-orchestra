@@ -30,14 +30,35 @@ The demo writes `mechanical_orchestra_demo.wav` using synthetic tones and a gong
 python scripts/install_soundfonts.py
 ```
 
-This downloads the official `GeneralUser-GS.sf2` to `assets/soundfonts/`. SoundFont binaries are ignored by Git. Use `--force` to redownload. See [SoundFont notes](assets/soundfonts/README.md) for provenance and licensing. The MIDI/FluidSynth adapter is a future milestone; downloading the SoundFont does not yet enable MIDI playback.
+This downloads the official `GeneralUser-GS.sf2` to `assets/soundfonts/`. SoundFont binaries are ignored by Git. Use `--force` to redownload. See [SoundFont notes](assets/soundfonts/README.md) for provenance and licensing.
+
+## Ensemble2
+
+On Debian, install FluidSynth and the TimGM6mb SoundFont:
+
+```bash
+sudo apt install python3-venv libfluidsynth3 timgm6mb-soundfont
+```
+
+With the native FluidSynth library installed, run from the repository root:
+
+```bash
+python3 -m venv .venv
+.venv/bin/python -m pip install -e '.[midi]'
+.venv/bin/python -m mechanical_orchestra.ensemble2 --bars 32 --bpm 120 --solo 5 --volume 0.75 --seed 0
+```
+
+The six percussionists improvise one bar at a time, repeat their patterns for different lengths, and sometimes borrow another player's previous bar when they switch. The conductor ends the piece with five quarter-note hits in unison.
+
+The demo writes `ensemble2.wav`. Set `--solo 1` for straight rhythms or `--solo 10` for more offbeats and two-bar repeats after each player's staggered first change. Use `--repeat-bars` to override the repeat length and `--output` to choose the WAV path.
+
+The demo looks for GeneralUser GS first, then Debian's TimGM6mb SoundFont if installed. Use `--soundfont` to supply a different file.
 
 ## Next milestones
 
 1. Expand the timeline to support tempo maps, bars, beats, and meter.
 2. Add discoverable controls and capability descriptions.
-3. Implement a MIDI/FluidSynth instrument adapter.
-4. Add a performance repository and dependency-aware generation.
-5. Experiment with musically capable, improvising instrumentalists.
+3. Add a performance repository and dependency-aware generation.
+4. Experiment with musically capable, improvising instrumentalists.
 
 The first milestone is intentionally deterministic and single-threaded. The musical intelligence will evolve independently of the audio engine.

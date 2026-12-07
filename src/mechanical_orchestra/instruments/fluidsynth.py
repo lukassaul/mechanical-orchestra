@@ -1,4 +1,5 @@
 """FluidSynth sound generation and preset factory."""
+from ctypes import c_double
 from pathlib import Path
 from typing import Sequence
 import numpy as np
@@ -8,11 +9,19 @@ from .effects import echo, leslie
 class FluidSynthInstrument:
     """Instrument owns MIDI rendering; performers own musical decisions."""
 
-    def __init__(self, soundfont: str | Path, program: int = 19, drums: bool = False, effect: str | None = None):
+    def __init__(self, soundfont: str | Path, program: int = 19, drums: bool = False,
+                 effect: str | None = None, *, pitch_semitones: int = 0):
         self.soundfont = Path(soundfont)
         self.program = program
         self.drums = drums
         self.effect = effect
+        self.pitch_semitones = pitch_semitones
+
+    def transposed(self, semitones: int) -> "FluidSynthInstrument":
+        return FluidSynthInstrument(
+            self.soundfont, self.program, self.drums, self.effect,
+            pitch_semitones=self.pitch_semitones + semitones,
+        )
 
     def render(self, events: Sequence[MidiEvent], piece: Piece, sample_rate: int = 44100) -> np.ndarray:
         try:
@@ -35,6 +44,12 @@ class FluidSynthInstrument:
                 raise RuntimeError(
                     f"Could not select SoundFont preset: bank={bank}, program={self.program}"
                 )
+            if self.pitch_semitones:
+                # Tune the selected samples while retaining their percussion key assignments.
+                pitches = (c_double * 128)(*((key + self.pitch_semitones) * 100 for key in range(128)))
+                if (fluidsynth.fluid_synth_activate_key_tuning(synth.synth, 0, 0, b"Transpose", pitches, 0)
+                        or fluidsynth.fluid_synth_activate_tuning(synth.synth, channel, 0, 0, 0)):
+                    raise RuntimeError("Could not transpose FluidSynth channel")
             total_samples = round(piece.total_beats * 60 / piece.bpm * sample_rate)
             result = np.zeros((total_samples, 2), dtype=np.float32)
             cursor = 0

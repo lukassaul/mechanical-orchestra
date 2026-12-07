@@ -17,6 +17,16 @@ PROJECT_SOUNDFONT = Path("assets/soundfonts/GeneralUser-GS.sf2")
 SYSTEM_SOUNDFONT = Path("/usr/share/sounds/sf2/TimGM6mb.sf2")
 
 
+def resolve_soundfont(requested: Path | None) -> Path:
+    soundfont = requested or PROJECT_SOUNDFONT
+    if requested is None and not soundfont.is_file() and SYSTEM_SOUNDFONT.is_file():
+        return SYSTEM_SOUNDFONT
+    if not soundfont.is_file():
+        raise FileNotFoundError(f"SoundFont missing: {soundfont}. Run python scripts/install_soundfonts.py "
+                                "or give a SoundFont path with --soundfont.")
+    return soundfont
+
+
 def create_percussionists(soundfont: Path) -> tuple[Percussionist, ...]:
     factory = MidiInstrumentFactory(soundfont)
     groove = (
@@ -107,15 +117,9 @@ def main() -> None:
             raise ValueError("Tempo must be finite")
         piece = Piece(bars=args.bars, bpm=args.bpm)
         direction = PercussionDirection(args.volume, args.solo, args.repeat_bars)
-    except ValueError as exc:
+        soundfont = resolve_soundfont(args.soundfont)
+    except (ValueError, FileNotFoundError) as exc:
         parser.error(str(exc))
-
-    soundfont = args.soundfont or PROJECT_SOUNDFONT
-    if args.soundfont is None and not soundfont.is_file() and SYSTEM_SOUNDFONT.is_file():
-        soundfont = SYSTEM_SOUNDFONT
-    if not soundfont.is_file():
-        parser.error(f"SoundFont missing: {soundfont}. Run python scripts/install_soundfonts.py "
-                     "or give a SoundFont path with --soundfont.")
 
     conductor = Conductor()
     composition = conductor.conduct_percussion(

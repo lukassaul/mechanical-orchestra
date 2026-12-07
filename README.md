@@ -56,6 +56,16 @@ The demo writes `ensemble2.wav`. Set `--solo 1` for straight rhythms or `--solo 
 
 The demo looks for GeneralUser GS first, then Debian's TimGM6mb SoundFont if installed. Use `--soundfont` to supply a different file.
 
+## Take2
+
+```bash
+.venv/bin/python -m mechanical_orchestra.take2
+```
+
+The 21 players open with one sixteenth note each in succession, then play 16 bars together. Nine players count four pulses per bar, nine count six, and the bongo, tambourine, and handclap count two. After a one-beat stop, the players take turns striking eighth notes, then one seeded random player takes a two-bar double-time solo. The full ensemble returns for another 16 bars down a whole step and closes with five hits in unison.
+
+The command writes `take2.wav`. Use `--seed` to try a different soloist and groove, and `--soundfont` to select a SoundFont.
+
 ## Next milestones
 
 1. Expand the timeline to support tempo maps, bars, beats, and meter.

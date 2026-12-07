@@ -143,4 +143,5 @@ class PercussionTake:
     piece: Piece
 
     def perform(self, direction: PerformanceDirection, sample_rate: int) -> np.ndarray:
-        return self.player.instrument.render(self.events, self.piece, sample_rate)
+        audio = self.player.instrument.render(self.events, self.piece, sample_rate)
+        return audio[:round(direction.duration_seconds * sample_rate)]

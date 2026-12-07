@@ -95,6 +95,8 @@ class Conductor:
         direction: PercussionDirection,
         *,
         seed: int,
+        closing: bool = True,
+        unison_opening: bool = False,
     ) -> Composition:
         """Cue entrances, exchange previous measures, and close with five hits."""
         names = {player.name for player in players}
@@ -158,17 +160,23 @@ class Conductor:
             bar_start = bar * piece.beats_per_bar
             for name, measure in current.items():
                 takes[name].extend(replace(event, beat=bar_start + event.beat) for event in measure)
+            if unison_opening and bar == 0:
+                for player in players:
+                    measure = current.get(player.name)
+                    if measure is not None and not any(event.on and event.beat == 0 for event in measure):
+                        takes[player.name][0:0] = player.closing_hit(0)
             previous = current
 
         # Five quarter-note hits, followed by space for the last sound to decay.
-        recording = replace(piece, bars=piece.bars + 2)
+        recording = replace(piece, bars=piece.bars + 2) if closing else piece
         duration = recording.total_beats * 60 / recording.bpm
         whole_take = PerformanceDirection(0, duration, "Percussion ensemble")
         tracks = []
         for player in players:
             events = takes[player.name]
-            for beat in range(piece.total_beats, piece.total_beats + 5):
-                events.extend(player.closing_hit(beat))
+            if closing:
+                for beat in range(piece.total_beats, piece.total_beats + 5):
+                    events.extend(player.closing_hit(beat))
             tracks.append(Track(
                 player.name,
                 PercussionTake(player, tuple(events), recording),

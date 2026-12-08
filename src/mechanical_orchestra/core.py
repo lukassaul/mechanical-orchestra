@@ -81,6 +81,28 @@ class Composition:
     tracks: list[Track] = field(default_factory=list)
 
 
+@dataclass(frozen=True)
+class Dynamics:
+    """Conductor's velocity offsets by bar, with variation around each target."""
+
+    bar_offsets: tuple[int, ...] = ()
+    spread: int = 18
+
+    def __post_init__(self) -> None:
+        if not 1 <= self.spread <= 126:
+            raise ValueError("Velocity spread must be between 1 and 126")
+
+    def choose(self, velocity: int, bar: int, previous: int | None, rng: Random) -> int:
+        offset = self.bar_offsets[bar] if bar < len(self.bar_offsets) else 0
+        center = min(127, max(1, velocity + offset))
+        choices = [
+            value for value in range(max(1, center - self.spread), min(127, center + self.spread) + 1)
+            if value != previous
+        ]
+        weights = [self.spread + 1 - abs(value - center) for value in choices]
+        return rng.choices(choices, weights=weights)[0]
+
+
 class Conductor:
     """Sequentially generate tracks, then assemble audio on one timeline."""
 
@@ -100,6 +122,7 @@ class Conductor:
         unison_opening: bool = False,
         ambient: AmbientSound | None = None,
         written_measures: Mapping[tuple[int, str], tuple[MidiEvent, ...]] | None = None,
+        dynamics: Dynamics | None = None,
     ) -> Composition:
         """Schedule phrases and exact written measures, with optional shared musical history."""
         names = {player.name for player in players}
@@ -137,6 +160,25 @@ class Conductor:
         takes: dict[str, list[MidiEvent]] = {name: [] for name in names}
         last_accent: dict[str, int] = {}
         releases: dict[str, MidiEvent] = {}
+        velocity_rngs = {name: Random(f"{seed}:{name}:velocity") for name in names} if dynamics else {}
+        velocities: dict[str, int] = {}
+
+        def record_bar(bar: int, measures: dict[str, tuple[MidiEvent, ...]]) -> None:
+            bar_start = bar * piece.beats_per_bar
+            for name, measure in measures.items():
+                played = []
+                for event in measure:
+                    if dynamics is not None and event.on:
+                        velocity = dynamics.choose(
+                            event.velocity, bar, velocities.get(name), velocity_rngs[name]
+                        )
+                        velocities[name] = velocity
+                        event = replace(event, velocity=velocity)
+                    played.append(event)
+                    takes[name].append(replace(event, beat=bar_start + event.beat))
+                measures[name] = tuple(played)
+            if ambient is not None:
+                ambient.hear(measures)
 
         for bar in range(piece.bars):
             bar_start = bar * piece.beats_per_bar
@@ -196,25 +238,17 @@ class Conductor:
                     if (measure is not None and player.name not in written
                             and not any(event.on and event.beat == 0 for event in measure)):
                         current[player.name] = player.closing_hit(0) + measure
-            for name, measure in current.items():
-                takes[name].extend(replace(event, beat=bar_start + event.beat) for event in measure)
-            if ambient is not None:
-                ambient.hear(current)
+            record_bar(bar, current)
 
         if closing:
-            for bar_start, hit_count in ((piece.total_beats, 4), (piece.total_beats + 4, 1)):
+            for bar, hit_count in ((piece.bars, 4), (piece.bars + 1, 1)):
                 ending = {
                     player.name: tuple(
                         event for beat in range(hit_count) for event in player.closing_hit(beat)
                     )
                     for player in players
                 }
-                for name, measure in ending.items():
-                    takes[name].extend(
-                        replace(event, beat=bar_start + event.beat) for event in measure
-                    )
-                if ambient is not None:
-                    ambient.hear(ending)
+                record_bar(bar, ending)
 
         # Leave space for the last sound to decay.
         recording = replace(piece, bars=piece.bars + 2) if closing else piece

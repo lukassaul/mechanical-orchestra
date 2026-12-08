@@ -82,9 +82,9 @@ The command writes `take3.wav`. The ensemble returns from the double-time solo a
 .venv/bin/python -m mechanical_orchestra.take4
 ```
 
-Take4 uses the 16-bar `scores/giant_steps_draft.musicxml` lead sheet. Tenor sax plays the written melody, organ plays the chord changes at their written beats, and the rhythm and riff players accompany them. Each improvised pitched attack uses the chord sounding at that beat. Held notes keep their attack pitch until release.
+Take4 uses the 16-bar `scores/giant_steps_draft.musicxml` lead sheet. The rhythm section plays a four-bar introduction. Then the tenor sax interprets the written melody by occasionally leaving out a note or moving it up or down a step. The organ plays the written chord changes, and each improvised pitched attack uses the chord sounding at that beat. Held notes keep their attack pitch until release.
 
-The command writes `take4.wav` at the score tempo. Use `--bpm 200` for a slower render.
+The conductor suggests dynamics by bar. Each player varies its MIDI velocity around that suggestion and uses a different velocity on each successive attack. Use `--seed` for a different performance or `--solo 1` for the written tenor pitches and timing with the same dynamic variation. The command writes `take4.wav` at the score tempo. Use `--bpm 200` for a slower render.
 
 ## Next milestones
 

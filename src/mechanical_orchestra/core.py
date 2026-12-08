@@ -139,6 +139,7 @@ class Conductor:
         releases: dict[str, MidiEvent] = {}
 
         for bar in range(piece.bars):
+            bar_start = bar * piece.beats_per_bar
             written = score.get(bar, {})
             current = dict(written)
             for player in independent:
@@ -162,7 +163,11 @@ class Conductor:
                     patterns[name] = measure
                     if not entering:
                         next_change[name] += repeats[name]
-                current.setdefault(name, patterns[name])
+                if name not in written:
+                    measure = patterns[name]
+                    if ambient is not None and ambient.chords:
+                        measure = player.voice_measure(measure, ambient, bar_start)
+                    current[name] = measure
                 if player.bar_chance is not None and current[name]:
                     last_accent[name] = bar
 
@@ -191,7 +196,6 @@ class Conductor:
                     if (measure is not None and player.name not in written
                             and not any(event.on and event.beat == 0 for event in measure)):
                         current[player.name] = player.closing_hit(0) + measure
-            bar_start = bar * piece.beats_per_bar
             for name, measure in current.items():
                 takes[name].extend(replace(event, beat=bar_start + event.beat) for event in measure)
             if ambient is not None:

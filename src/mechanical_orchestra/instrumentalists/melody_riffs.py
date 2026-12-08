@@ -51,3 +51,21 @@ class MelodyRiffPlayer(Percussionist):
 
     def transposed(self, semitones: int) -> "MelodyRiffPlayer":
         return replace(self, pitches=(self.pitches[0] + semitones,))
+
+    def voice_measure(
+        self, events: tuple[MidiEvent, ...], ambient: AmbientSound, start_beat: float
+    ) -> tuple[MidiEvent, ...]:
+        pitches: dict[int, int] = {}
+        voiced = []
+        for event in events:
+            if event.on:
+                chord = ambient.chord_at(start_beat + event.beat)
+                pitch_classes = {pitch % 12 for pitch in chord}
+                nearby = range(max(0, event.pitch - 6), min(127, event.pitch + 6) + 1)
+                pitches[event.pitch] = min(
+                    (pitch for pitch in nearby if pitch % 12 in pitch_classes),
+                    key=lambda pitch: abs(pitch - event.pitch),
+                    default=event.pitch,
+                )
+            voiced.append(replace(event, pitch=pitches.get(event.pitch, event.pitch)))
+        return tuple(voiced)

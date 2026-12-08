@@ -121,6 +121,11 @@ class Percussionist:
     def transposed(self, semitones: int) -> Percussionist:
         return replace(self, instrument=self.instrument.transposed(semitones))
 
+    def voice_measure(
+        self, events: tuple[MidiEvent, ...], ambient: AmbientSound, start_beat: float
+    ) -> tuple[MidiEvent, ...]:
+        return events
+
     def anchor_velocity(self, step: int) -> int:
         # Six-pulse bars are grouped into two sets of three pulses.
         if self.pulses_per_bar == 6 and step % 12:

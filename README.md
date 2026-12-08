@@ -76,6 +76,16 @@ Take3 adds marimba, pizzicato strings, muted trumpet, electric piano, piccolo, o
 
 The command writes `take3.wav`. The ensemble returns from the double-time solo a whole step higher, including the drum tuning, and all 28 players close with five hits.
 
+## Take4
+
+```bash
+.venv/bin/python -m mechanical_orchestra.take4
+```
+
+Take4 uses the 16-bar `scores/giant_steps_draft.musicxml` lead sheet. Tenor sax plays the written melody, organ plays the chord changes at their written beats, and the rhythm and riff players accompany them. Each improvised pitched attack uses the chord sounding at that beat. Held notes keep their attack pitch until release.
+
+The command writes `take4.wav` at the score tempo. Use `--bpm 200` for a slower render.
+
 ## Next milestones
 
 1. Expand the timeline to support tempo maps, bars, beats, and meter.

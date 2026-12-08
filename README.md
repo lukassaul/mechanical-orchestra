@@ -84,7 +84,7 @@ The command writes `take3.wav`. The ensemble returns from the double-time solo a
 
 Take4 uses the 16-bar `scores/giant_steps_draft.musicxml` lead sheet. The rhythm section opens with four bars, including an upright bass walking in quarter notes. The tenor sax interprets the written melody by occasionally leaving out a note or moving it up or down a step. The organ plays the written changes, and each improvised pitched attack uses the chord sounding at that beat. Held notes keep their attack pitch until release.
 
-After the first chorus, the conductor cues four bars of ensemble hits with space between them. The melody and walking bass return for a second chorus, then all players close with five hits in unison.
+The acoustic grand comps with syncopated stacks of fourths and lower chord tones. After the head and four bars of ensemble hits, the tenor takes a full 16-bar double-time solo over the changes. Piano, drums, and walking bass back the solo. Four more bars of hits lead back into the melody, and the ensemble closes with five hits in unison.
 
 The conductor suggests dynamics by bar. Each player varies its MIDI velocity around that suggestion and uses a different velocity on each successive attack. Use `--seed` for a different performance or `--solo 1` for the written tenor pitches and timing with the same dynamic variation. The command writes `take4.wav` at the score tempo. Use `--bpm 200` for a slower render.
 

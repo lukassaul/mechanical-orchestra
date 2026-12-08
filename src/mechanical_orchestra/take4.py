@@ -10,6 +10,7 @@ from typing import Sequence
 from .ambient_sound import AmbientSound
 from .core import Composition, Conductor, Dynamics
 from .ensemble2 import resolve_soundfont
+from .instrumentalists.jazz import piano_comp, sax_double_time
 from .instrumentalists.midi_players import MelodyPlayer, Organist
 from .instrumentalists.percussion import PercussionDirection, Percussionist
 from .instruments.fluidsynth import FluidSynthInstrument, MidiInstrumentFactory
@@ -110,11 +111,14 @@ def build_take4(
     *, seed: int,
 ) -> Composition:
     break_bar = INTRO_BARS + score.piece.bars
-    return_bar = break_bar + len(BREAK_HITS)
+    solo_bar = break_bar + len(BREAK_HITS)
+    second_break = solo_bar + score.piece.bars
+    return_bar = second_break + len(BREAK_HITS)
     piece = replace(score.piece, bars=return_bar + score.piece.bars)
     opening = score.chords[:1]
     harmony = (
         *opening, *_place_chords(score.chords, INTRO_BARS), *_place_chords(opening, break_bar),
+        *_place_chords(score.chords, solo_bar), *_place_chords(opening, second_break),
         *_place_chords(score.chords, return_bar), *_place_chords(opening, piece.bars),
     )
     ambient = AmbientSound(opening[0].pitches[0] % 12, chords=harmony)
@@ -136,11 +140,18 @@ def build_take4(
         (24 + ambient.tonic,), (0, 4, 8, 12), repeat_bars=1, initial_bars=1,
         velocity=92, double_chance=0, miss_chance=0, offbeat_chance=0, gain=1.6,
     )
-    players = [*rhythm, bass, *melody, organ, sax]
+    piano = replace(
+        bass, name="grand-piano1", instrument=FluidSynthInstrument(soundfont, program=0),
+        pitches=(48 + ambient.tonic,), velocity=82, gain=1.35, entrance=entrance,
+    )
+    players = [*rhythm, bass, *melody, organ, piano, sax]
 
     bass_notes = tuple(
         note
-        for beats in (range(0, break_bar * 4), range(return_bar * 4, piece.total_beats))
+        for beats in (
+            range(0, break_bar * 4), range(solo_bar * 4, second_break * 4),
+            range(return_bar * 4, piece.total_beats),
+        )
         for note in _walking_bass(ambient, beats, bass.pitches[0], bass.velocity)
     )
     written = _written_part(bass.name, MelodyPlayer(bass.instrument, bass_notes).events(piece), piece)
@@ -156,13 +167,36 @@ def build_take4(
         )
         written.update({(start_bar + bar, player): events
                         for (bar, player), events in (organ_score | sax_score).items()})
-    for offset, hits in enumerate(BREAK_HITS):
-        for player in players:
-            written[break_bar + offset, player.name] = _breakdown_hits(player, hits)
+    sax_solo = sax_double_time(
+        ambient, solo_bar, score.piece.bars, Random(f"{seed}:tenor-sax1:double-time")
+    )
+    solo_score = _written_part(
+        sax.name, MelodyPlayer(sax.instrument, sax_solo).events(piece), piece
+    )
+    for bar in range(solo_bar, second_break):
+        written[bar, sax.name] = solo_score[bar, sax.name]
+        for player in (*melody, organ):
+            written[bar, player.name] = ()
+
+    piano_rng = Random(f"{seed}:grand-piano1:comp")
+    piano_notes = tuple(
+        note for start in (INTRO_BARS, solo_bar, return_bar)
+        for note in piano_comp(ambient, start, score.piece.bars, piano_rng)
+    )
+    written.update(_written_part(
+        piano.name, MelodyPlayer(piano.instrument, piano_notes).events(piece), piece
+    ))
+    for breakdown in (break_bar, second_break):
+        for offset, hits in enumerate(BREAK_HITS):
+            for player in players:
+                written[breakdown + offset, player.name] = _breakdown_hits(player, hits)
 
     chorus_dynamics = tuple((6, -4, 0, 4)[bar % 4] for bar in range(score.piece.bars))
     dynamics = Dynamics(
-        bar_offsets=(-14, -9, -5, 0) + chorus_dynamics + (-2, -6, 2, 8) + chorus_dynamics + (8, 12),
+        bar_offsets=(
+            (-14, -9, -5, 0) + chorus_dynamics + (-2, -6, 2, 8)
+            + chorus_dynamics + (0, 3, 5, 8) + chorus_dynamics + (8, 12)
+        ),
     )
     return conductor.conduct_percussion(
         piece, players, direction, seed=seed, ambient=ambient,
@@ -193,7 +227,7 @@ def main() -> None:
         parser.error(str(exc))
 
     output = conductor.write_wav(composition, args.output)
-    print(f"Wrote {output} (two {score.piece.bars}-bar choruses at {score.piece.bpm:g} BPM)")
+    print(f"Wrote {output} (head, {score.piece.bars}-bar tenor solo, and head out at {score.piece.bpm:g} BPM)")
 
 
 if __name__ == "__main__":

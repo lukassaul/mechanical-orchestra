@@ -15,7 +15,9 @@ SCORE = load_lead_sheet(ROOT / DEFAULT_SCORE)
 FONT = Path("unused.sf2")
 INTRO_BEATS = INTRO_BARS * SCORE.piece.beats_per_bar
 BREAK_BEAT = INTRO_BEATS + SCORE.piece.total_beats
-RETURN_BEAT = BREAK_BEAT + 4 * len(BREAK_HITS)
+SOLO_BEAT = BREAK_BEAT + 4 * len(BREAK_HITS)
+SECOND_BREAK_BEAT = SOLO_BEAT + SCORE.piece.total_beats
+RETURN_BEAT = SECOND_BREAK_BEAT + 4 * len(BREAK_HITS)
 ENDING_BEAT = RETURN_BEAT + SCORE.piece.total_beats
 
 
@@ -69,24 +71,54 @@ def test_walk_breakdown_and_five_hit_ending():
     composition = build_take4(Conductor(), SCORE, FONT, PercussionDirection(), seed=0)
     takes = {track.name: track.instrumentalist for track in composition.tracks}
     bass = takes["walking-bass1"]
-    walking = [event for event in bass.events if event.on
-               and (event.beat < BREAK_BEAT or RETURN_BEAT <= event.beat < ENDING_BEAT)]
-    assert [event.beat for event in walking] == [
-        *range(BREAK_BEAT), *range(RETURN_BEAT, ENDING_BEAT)
+    walking_beats = [*range(BREAK_BEAT), *range(SOLO_BEAT, SECOND_BREAK_BEAT),
+                     *range(RETURN_BEAT, ENDING_BEAT)]
+    walking = [
+        event for event in bass.events if event.on and (
+            event.beat < BREAK_BEAT or SOLO_BEAT <= event.beat < SECOND_BREAK_BEAT
+            or RETURN_BEAT <= event.beat < ENDING_BEAT
+        )
     ]
+    assert [event.beat for event in walking] == walking_beats
     assert all(28 <= event.pitch <= 48 for event in walking)
     attacks = {event.beat: event.pitch for event in walking}
-    for start in (INTRO_BEATS, RETURN_BEAT):
+    for start in (INTRO_BEATS, SOLO_BEAT, RETURN_BEAT):
         assert attacks[start] % 12 == 11  # Bmaj7
         assert attacks[start + 2] % 12 == 2  # D7 at beat 3
 
-    stabs = [BREAK_BEAT + 4 * bar + hit for bar, hits in enumerate(BREAK_HITS) for hit in hits]
     for take in takes.values():
-        assert [event.beat for event in take.events if event.on
-                and BREAK_BEAT <= event.beat < RETURN_BEAT] == stabs
+        for start, end in ((BREAK_BEAT, SOLO_BEAT), (SECOND_BREAK_BEAT, RETURN_BEAT)):
+            stabs = [start + 4 * bar + hit for bar, hits in enumerate(BREAK_HITS) for hit in hits]
+            assert [event.beat for event in take.events if event.on and start <= event.beat < end] == stabs
         assert [event.beat for event in take.events if event.on and event.beat >= ENDING_BEAT] == [
             *range(ENDING_BEAT, ENDING_BEAT + 5)
         ]
+
+
+def test_tenor_solos_for_a_full_chorus_over_syncopated_quartal_piano_comping():
+    composition = build_take4(Conductor(), SCORE, FONT, PercussionDirection(), seed=0)
+    takes = {track.name: track.instrumentalist for track in composition.tracks}
+    sax, piano = takes["tenor-sax1"], takes["grand-piano1"]
+    ambient = AmbientSound(11, chords=SCORE.chords)
+    assert piano.player.instrument.program == 0
+    sax_notes = [event for event in sax.events if event.on and SOLO_BEAT <= event.beat < SECOND_BREAK_BEAT]
+    assert len(sax_notes) >= 16 * 10
+    assert {int((event.beat - SOLO_BEAT) // 4) for event in sax_notes} == set(range(16))
+    assert all(event.beat * 4 == round(event.beat * 4) for event in sax_notes)
+    assert all(event.pitch % 12 in {pitch % 12 for pitch in ambient.chord_at(event.beat - SOLO_BEAT)}
+               for event in sax_notes if event.beat % 1 == 0)
+    assert not any(event.on and SOLO_BEAT <= event.beat < SECOND_BREAK_BEAT
+                   for event in takes["organ1"].events)
+
+    voicings = {}
+    for event in piano.events:
+        if event.on and SOLO_BEAT <= event.beat < SECOND_BREAK_BEAT:
+            voicings.setdefault(event.beat, []).append(event.pitch)
+    assert {int((beat - SOLO_BEAT) // 4) for beat in voicings} == set(range(16))
+    assert any(beat % 1 for beat in voicings)
+    for pitches in voicings.values():
+        bottom, middle, top = sorted(pitches)[-3:]
+        assert middle - bottom == top - middle == 5
 
 
 def test_conductor_velocity_suggestions_can_raise_or_lower_a_phrase():

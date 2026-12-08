@@ -37,9 +37,10 @@ def test_simultaneous_switches_get_previous_measures(monkeypatch):
     received = {}
     original = Percussionist.choose_measure
 
-    def observe(player, direction, previous, rng, *, entering=False, require_hit=False):
+    def observe(player, direction, previous, rng, *, entering=False, require_hit=False, ambient=None):
         measure = original(
-            player, direction, previous, rng, entering=entering, require_hit=require_hit
+            player, direction, previous, rng, entering=entering,
+            require_hit=require_hit, ambient=ambient,
         )
         received.setdefault(player.name, []).append((previous, measure))
         return measure

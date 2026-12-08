@@ -66,6 +66,16 @@ The 21 players open with one sixteenth note each in succession, then play 16 bar
 
 The command writes `take2.wav`. Use `--seed` to try a different soloist and groove, and `--soundfont` to select a SoundFont.
 
+## Take3
+
+```bash
+.venv/bin/python -m mechanical_orchestra.take3 --key E
+```
+
+Take3 adds marimba, pizzicato strings, muted trumpet, and electric piano to the 21-player Take2 rhythm section. The melody players strike short notes around the conductor's key and repeat their riffs. They can borrow rhythms from any earlier measure in the ambient sound history. Written notes from the conductor take precedence for the specified measure.
+
+The command writes `take3.wav`. The ensemble returns from the double-time solo a whole step higher, including the drum tuning, and all 25 players close with five hits.
+
 ## Next milestones
 
 1. Expand the timeline to support tempo maps, bars, beats, and meter.

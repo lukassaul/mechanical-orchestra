@@ -11,6 +11,7 @@ from ..musical_material import MidiEvent, Piece
 if TYPE_CHECKING:
     import numpy as np
 
+    from ..ambient_sound import AmbientSound
     from ..core import PerformanceDirection
     from ..instruments.fluidsynth import FluidSynthInstrument
 
@@ -71,6 +72,7 @@ class Percussionist:
         *,
         entering: bool = False,
         require_hit: bool = False,
+        ambient: AmbientSound | None = None,
     ) -> tuple[MidiEvent, ...]:
         steps_per_bar = self.pulses_per_bar * 4
         if self.bar_chance is not None:
@@ -85,11 +87,10 @@ class Percussionist:
             return self._measure({step: self.anchor_velocity(step) for step in self.anchors})
 
         candidates = [measure for measure in previous.values() if measure]
+        if ambient is not None:
+            candidates = [measure for _, measure in ambient.rhythms(self.name)]
         if not entering and candidates and rng.random() < 0.08:
-            return self._measure({
-                min(steps_per_bar - 1, round(event.beat * self.pulses_per_bar)): self.velocity
-                for event in rng.choice(candidates) if event.on
-            })
+            return self.borrow_measure(rng.choice(candidates))
 
         activity = (direction.solo - 1) / 4
         offbeat_activity = max(0, (direction.solo - 5) / 5)
@@ -109,6 +110,15 @@ class Percussionist:
             step = self.anchors[0]
             hits[step] = self.anchor_velocity(step)
         return self._measure(hits)
+
+    def borrow_measure(self, events: tuple[MidiEvent, ...]) -> tuple[MidiEvent, ...]:
+        return self._measure({
+            min(self.pulses_per_bar * 4 - 1, round(event.beat * self.pulses_per_bar)): self.velocity
+            for event in events if event.on
+        })
+
+    def transposed(self, semitones: int) -> Percussionist:
+        return replace(self, instrument=self.instrument.transposed(semitones))
 
     def anchor_velocity(self, step: int) -> int:
         # Six-pulse bars are grouped into two sets of three pulses.

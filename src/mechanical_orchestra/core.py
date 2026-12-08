@@ -5,11 +5,12 @@ from __future__ import annotations
 from dataclasses import dataclass, field, replace
 from pathlib import Path
 from random import Random
-from typing import Protocol, Sequence
+from typing import Mapping, Protocol, Sequence
 
 import numpy as np
 import soundfile as sf
 
+from .ambient_sound import AmbientSound
 from .instrumentalists.percussion import PercussionDirection, Percussionist, PercussionTake
 from .musical_material import MidiEvent, Piece
 
@@ -97,13 +98,23 @@ class Conductor:
         seed: int,
         closing: bool = True,
         unison_opening: bool = False,
+        ambient: AmbientSound | None = None,
+        written_measures: Mapping[tuple[int, str], tuple[MidiEvent, ...]] | None = None,
     ) -> Composition:
-        """Cue entrances, exchange previous measures, and close with five hits."""
+        """Schedule phrases and exact written measures, with optional shared musical history."""
         names = {player.name for player in players}
         if not players or len(names) != len(players):
             raise ValueError("Percussionists must have distinct names")
         if piece.beats_per_bar != 4:
             raise ValueError("The percussion timeline requires four reference beats per bar")
+        score: dict[int, dict[str, tuple[MidiEvent, ...]]] = {}
+        for (bar, name), events in (written_measures or {}).items():
+            if not 0 <= bar < piece.bars or name not in names:
+                raise ValueError("Written measure must name an existing bar and player")
+            if any(not 0 <= event.beat <= piece.beats_per_bar
+                   or (event.on and event.beat == piece.beats_per_bar) for event in events):
+                raise ValueError("Written MIDI events must fit inside their measure")
+            score.setdefault(bar, {})[name] = events
 
         independent = [player for player in players if player.unison_with is None]
         followers = {
@@ -122,11 +133,13 @@ class Conductor:
             for player in independent
         }
         previous: dict[str, tuple[MidiEvent, ...]] = {}
+        patterns: dict[str, tuple[MidiEvent, ...]] = {}
         takes: dict[str, list[MidiEvent]] = {name: [] for name in names}
         last_accent: dict[str, int] = {}
 
         for bar in range(piece.bars):
-            current = {}
+            written = score.get(bar, {})
+            current = dict(written)
             for player in independent:
                 name = player.name
                 if bar < entrances[name]:
@@ -142,44 +155,58 @@ class Conductor:
                         bar == piece.bars - 1 or bar - last_accent.get(name, bar) > 3
                     )
                     measure = player.choose_measure(
-                        direction, peers, rngs[name], entering=entering, require_hit=require_hit
+                        direction, peers, rngs[name], entering=entering, require_hit=require_hit,
+                        ambient=ambient,
                     )
-                    current[name] = measure
-                    if is_accent and measure:
-                        last_accent[name] = bar
+                    patterns[name] = measure
                     if not entering:
                         next_change[name] += repeats[name]
-                else:
-                    current[name] = previous[name]
+                current.setdefault(name, patterns[name])
+                if player.bar_chance is not None and current[name]:
+                    last_accent[name] = bar
 
             for player in players:
                 leader = followers.get(player.name)
-                if leader is not None and leader in current:
+                if leader is not None and leader in current and player.name not in written:
                     current[player.name] = player.follow_measure(current[leader])
 
-            bar_start = bar * piece.beats_per_bar
-            for name, measure in current.items():
-                takes[name].extend(replace(event, beat=bar_start + event.beat) for event in measure)
+            previous = current.copy()
             if unison_opening and bar == 0:
                 for player in players:
                     measure = current.get(player.name)
-                    if measure is not None and not any(event.on and event.beat == 0 for event in measure):
-                        takes[player.name][0:0] = player.closing_hit(0)
-            previous = current
+                    if (measure is not None and player.name not in written
+                            and not any(event.on and event.beat == 0 for event in measure)):
+                        current[player.name] = player.closing_hit(0) + measure
+            bar_start = bar * piece.beats_per_bar
+            for name, measure in current.items():
+                takes[name].extend(replace(event, beat=bar_start + event.beat) for event in measure)
+            if ambient is not None:
+                ambient.hear(current)
 
-        # Five quarter-note hits, followed by space for the last sound to decay.
+        if closing:
+            for bar_start, hit_count in ((piece.total_beats, 4), (piece.total_beats + 4, 1)):
+                ending = {
+                    player.name: tuple(
+                        event for beat in range(hit_count) for event in player.closing_hit(beat)
+                    )
+                    for player in players
+                }
+                for name, measure in ending.items():
+                    takes[name].extend(
+                        replace(event, beat=bar_start + event.beat) for event in measure
+                    )
+                if ambient is not None:
+                    ambient.hear(ending)
+
+        # Leave space for the last sound to decay.
         recording = replace(piece, bars=piece.bars + 2) if closing else piece
         duration = recording.total_beats * 60 / recording.bpm
         whole_take = PerformanceDirection(0, duration, "Percussion ensemble")
         tracks = []
         for player in players:
-            events = takes[player.name]
-            if closing:
-                for beat in range(piece.total_beats, piece.total_beats + 5):
-                    events.extend(player.closing_hit(beat))
             tracks.append(Track(
                 player.name,
-                PercussionTake(player, tuple(events), recording),
+                PercussionTake(player, tuple(takes[player.name]), recording),
                 [whole_take],
                 gain=direction.volume * player.gain,
             ))

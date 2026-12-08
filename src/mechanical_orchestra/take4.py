@@ -11,9 +11,9 @@ from .ambient_sound import AmbientSound
 from .core import Composition, Conductor, Dynamics
 from .ensemble2 import resolve_soundfont
 from .instrumentalists.midi_players import MelodyPlayer, Organist
-from .instrumentalists.percussion import PercussionDirection
-from .instruments.fluidsynth import MidiInstrumentFactory
-from .musical_material import MidiEvent, Note, Piece
+from .instrumentalists.percussion import PercussionDirection, Percussionist
+from .instruments.fluidsynth import FluidSynthInstrument, MidiInstrumentFactory
+from .musical_material import ChordChange, MidiEvent, Note, Piece
 from .musicxml import LeadSheet, load_lead_sheet
 from .take2 import create_take2_players
 from .take3 import create_melody_players
@@ -21,6 +21,7 @@ from .take3 import create_melody_players
 
 DEFAULT_SCORE = Path("scores/giant_steps_draft.musicxml")
 INTRO_BARS = 4
+BREAK_HITS = ((0, 1.5, 3), (0, 2.5), (1, 3), (0, 1, 2.5))
 
 
 def _written_part(
@@ -39,7 +40,7 @@ def _written_part(
 
 
 def _interpret_melody(
-    notes: tuple[Note, ...], ambient: AmbientSound, intro_beats: int, solo: int, rng: Random,
+    notes: tuple[Note, ...], ambient: AmbientSound, start_beat: int, solo: int, rng: Random,
 ) -> tuple[Note, ...]:
     if solo == 1 or len(notes) < 3:
         return notes
@@ -54,7 +55,7 @@ def _interpret_melody(
             continue
         if roll < 0.88 * freedom:
             step = -1 if roll < 0.57 * freedom else 1
-            chord = ambient.chord_at(intro_beats + note.start_beat)
+            chord = ambient.chord_at(start_beat + note.start_beat)
             chord_tones = {pitch % 12 for pitch in chord}
             candidates = [note.pitch + step * size for size in (1, 2)
                           if 0 <= note.pitch + step * size <= 127]
@@ -65,18 +66,58 @@ def _interpret_melody(
     return (*interpreted, notes[-1])
 
 
+def _place_chords(chords: tuple[ChordChange, ...], start_bar: int) -> tuple[ChordChange, ...]:
+    return tuple(
+        replace(chord, start_bar=chord.start_bar + start_bar,
+                start_beat=None if chord.start_beat is None else chord.start_beat + start_bar * 4)
+        for chord in chords
+    )
+
+
+def _walking_bass(
+    ambient: AmbientSound, beats: range, home: int, velocity: int,
+) -> tuple[Note, ...]:
+    notes = []
+    pitch = home
+    for beat in beats:
+        pulse = beat % 4
+        chord = ambient.chord_at(beat)
+        upcoming = ambient.chord_at(beat + 1)
+        if pulse == 0 or chord != ambient.chord_at(beat - 1):
+            target = chord[0]
+        elif upcoming and upcoming != chord:
+            target = upcoming[0] - 1
+        else:
+            target = chord[pulse % len(chord)]
+        pitch = min((note for note in range(28, 49) if note % 12 == target % 12),
+                    key=lambda note: abs(note - pitch))
+        notes.append(Note(pitch, beat, 1, velocity))
+    return tuple(notes)
+
+
+def _breakdown_hits(player: Percussionist, hits: tuple[float, ...]) -> tuple[MidiEvent, ...]:
+    events = []
+    for beat in hits:
+        on, off = player.closing_hit(beat)
+        if not player.instrument.drums:
+            off = replace(off, beat=beat + 0.3)
+        events.extend((on, off))
+    return tuple(events)
+
+
 def build_take4(
     conductor: Conductor, score: LeadSheet, soundfont: Path, direction: PercussionDirection,
     *, seed: int,
 ) -> Composition:
-    piece = replace(score.piece, bars=score.piece.bars + INTRO_BARS)
-    intro_beats = INTRO_BARS * piece.beats_per_bar
-    harmony = tuple(
-        replace(chord, start_bar=chord.start_bar + INTRO_BARS,
-                start_beat=None if chord.start_beat is None else chord.start_beat + intro_beats)
-        for chord in score.chords
+    break_bar = INTRO_BARS + score.piece.bars
+    return_bar = break_bar + len(BREAK_HITS)
+    piece = replace(score.piece, bars=return_bar + score.piece.bars)
+    opening = score.chords[:1]
+    harmony = (
+        *opening, *_place_chords(score.chords, INTRO_BARS), *_place_chords(opening, break_bar),
+        *_place_chords(score.chords, return_bar), *_place_chords(opening, piece.bars),
     )
-    ambient = AmbientSound(score.chords[0].pitches[0] % 12, chords=harmony)
+    ambient = AmbientSound(opening[0].pitches[0] % 12, chords=harmony)
     rhythm = [replace(player, gain=player.gain * 0.8) for player in create_take2_players(soundfont)]
     entrance = INTRO_BARS / (piece.bars - 1)
     accompaniment = [
@@ -88,23 +129,44 @@ def build_take4(
         for player in accompaniment if player.name != organ.name
     ]
     organ = replace(organ, gain=organ.gain * 2)
-    sax = replace(organ, name="tenor-sax1", gain=2.2,
+    sax = replace(organ, name="tenor-sax1", pitches=(60 + ambient.tonic,), gain=2.2,
                   instrument=MidiInstrumentFactory(soundfont).create("melody"))
-
-    phrasing = _interpret_melody(
-        score.melody, ambient, intro_beats, direction.solo, Random(f"{seed}:tenor-sax1:phrasing")
+    bass = Percussionist(
+        "walking-bass1", FluidSynthInstrument(soundfont, program=32),
+        (24 + ambient.tonic,), (0, 4, 8, 12), repeat_bars=1, initial_bars=1,
+        velocity=92, double_chance=0, miss_chance=0, offbeat_chance=0, gain=1.6,
     )
-    written = _written_part(sax.name, MelodyPlayer(sax.instrument, phrasing).events(score.piece),
-                            score.piece)
-    written.update(_written_part(organ.name, Organist(organ.instrument, score.chords).events(score.piece),
-                                 score.piece))
-    written = {(bar + INTRO_BARS, player): events for (bar, player), events in written.items()}
+    players = [*rhythm, bass, *melody, organ, sax]
+
+    bass_notes = tuple(
+        note
+        for beats in (range(0, break_bar * 4), range(return_bar * 4, piece.total_beats))
+        for note in _walking_bass(ambient, beats, bass.pitches[0], bass.velocity)
+    )
+    written = _written_part(bass.name, MelodyPlayer(bass.instrument, bass_notes).events(piece), piece)
+    organ_score = _written_part(
+        organ.name, Organist(organ.instrument, score.chords).events(score.piece), score.piece
+    )
+    for chorus, start_bar in enumerate((INTRO_BARS, return_bar)):
+        seed_label = f"{seed}:tenor-sax1:phrasing"
+        rng = Random(f"{seed_label}:return" if chorus else seed_label)
+        phrasing = _interpret_melody(score.melody, ambient, start_bar * 4, direction.solo, rng)
+        sax_score = _written_part(
+            sax.name, MelodyPlayer(sax.instrument, phrasing).events(score.piece), score.piece
+        )
+        written.update({(start_bar + bar, player): events
+                        for (bar, player), events in (organ_score | sax_score).items()})
+    for offset, hits in enumerate(BREAK_HITS):
+        for player in players:
+            written[break_bar + offset, player.name] = _breakdown_hits(player, hits)
+
+    chorus_dynamics = tuple((6, -4, 0, 4)[bar % 4] for bar in range(score.piece.bars))
     dynamics = Dynamics(
-        bar_offsets=(-14, -9, -5, 0) + tuple((6, -4, 0, 4)[bar % 4] for bar in range(score.piece.bars)),
+        bar_offsets=(-14, -9, -5, 0) + chorus_dynamics + (-2, -6, 2, 8) + chorus_dynamics + (8, 12),
     )
     return conductor.conduct_percussion(
-        piece, [*rhythm, *melody, organ, sax], direction, seed=seed, closing=False,
-        ambient=ambient, written_measures=written, dynamics=dynamics,
+        piece, players, direction, seed=seed, ambient=ambient,
+        written_measures=written, dynamics=dynamics,
     )
 
 
@@ -131,7 +193,7 @@ def main() -> None:
         parser.error(str(exc))
 
     output = conductor.write_wav(composition, args.output)
-    print(f"Wrote {output} ({INTRO_BARS}-bar intro, {score.piece.bars} score bars at {score.piece.bpm:g} BPM)")
+    print(f"Wrote {output} (two {score.piece.bars}-bar choruses at {score.piece.bpm:g} BPM)")
 
 
 if __name__ == "__main__":

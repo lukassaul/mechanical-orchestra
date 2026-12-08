@@ -7,13 +7,16 @@ from mechanical_orchestra.instrumentalists.percussion import PercussionDirection
 from mechanical_orchestra.musical_material import MidiEvent
 from mechanical_orchestra.musicxml import load_lead_sheet
 from mechanical_orchestra.take3 import create_melody_players
-from mechanical_orchestra.take4 import DEFAULT_SCORE, INTRO_BARS, build_take4
+from mechanical_orchestra.take4 import BREAK_HITS, DEFAULT_SCORE, INTRO_BARS, build_take4
 
 
 ROOT = Path(__file__).resolve().parents[1]
 SCORE = load_lead_sheet(ROOT / DEFAULT_SCORE)
 FONT = Path("unused.sf2")
 INTRO_BEATS = INTRO_BARS * SCORE.piece.beats_per_bar
+BREAK_BEAT = INTRO_BEATS + SCORE.piece.total_beats
+RETURN_BEAT = BREAK_BEAT + 4 * len(BREAK_HITS)
+ENDING_BEAT = RETURN_BEAT + SCORE.piece.total_beats
 
 
 def test_straight_take4_plays_the_written_notes_after_the_rhythm_intro():
@@ -22,31 +25,35 @@ def test_straight_take4_plays_the_written_notes_after_the_rhythm_intro():
     sax, organ = takes["tenor-sax1"], takes["organ1"]
 
     assert SCORE.piece.bars == 16
-    assert all(take.piece.bars == SCORE.piece.bars + INTRO_BARS for take in takes.values())
+    assert all(take.piece.total_beats == ENDING_BEAT + 8 for take in takes.values())
     assert any(event.on and event.beat < INTRO_BEATS for event in takes["kick1"].events)
     assert all(event.beat >= INTRO_BEATS for take in takes.values()
-               if not take.player.instrument.drums for event in take.events)
-    assert [(event.beat, event.pitch) for event in sax.events if event.on] == [
-        (INTRO_BEATS + note.start_beat, note.pitch) for note in SCORE.melody
-    ]
-    assert [(event.beat, event.pitch) for event in sax.events if not event.on] == [
-        (INTRO_BEATS + note.start_beat + note.duration_beats, note.pitch) for note in SCORE.melody
-    ]
-    assert {(event.beat, event.pitch) for event in organ.events if event.on} == {
-        (INTRO_BEATS + change.start_beat, pitch) for change in SCORE.chords for pitch in change.pitches
-    }
-
+               if not take.player.instrument.drums and take.player.name != "walking-bass1"
+               for event in take.events)
     ambient = AmbientSound(11, chords=SCORE.chords)
-    marimba = takes["marimba1"]
-    assert all(event.pitch % 12 in {pitch % 12 for pitch in ambient.chord_at(event.beat - INTRO_BEATS)}
-               for event in marimba.events if event.on)
+    for start, end in ((INTRO_BEATS, BREAK_BEAT), (RETURN_BEAT, ENDING_BEAT)):
+        assert [(event.beat, event.pitch) for event in sax.events
+                if event.on and start <= event.beat < end] == [
+            (start + note.start_beat, note.pitch) for note in SCORE.melody
+        ]
+        assert [(event.beat, event.pitch) for event in sax.events
+                if not event.on and start < event.beat <= end] == [
+            (start + note.start_beat + note.duration_beats, note.pitch) for note in SCORE.melody
+        ]
+        assert {(event.beat, event.pitch) for event in organ.events
+                if event.on and start <= event.beat < end} == {
+            (start + change.start_beat, pitch) for change in SCORE.chords for pitch in change.pitches
+        }
+        assert all(event.pitch % 12 in {pitch % 12 for pitch in ambient.chord_at(event.beat - start)}
+                   for event in takes["marimba1"].events if event.on and start <= event.beat < end)
 
 
 def test_take4_interprets_the_melody_and_varies_every_players_attacks():
     composition = build_take4(Conductor(), SCORE, FONT, PercussionDirection(), seed=0)
     takes = {track.name: track.instrumentalist for track in composition.tracks}
     written = {note.start_beat + INTRO_BEATS: note.pitch for note in SCORE.melody}
-    played = {event.beat: event.pitch for event in takes["tenor-sax1"].events if event.on}
+    played = {event.beat: event.pitch for event in takes["tenor-sax1"].events
+              if event.on and INTRO_BEATS <= event.beat < BREAK_BEAT}
     assert played.keys() < written.keys()
     intervals = {pitch - written[beat] for beat, pitch in played.items()}
     assert min(intervals) < 0 < max(intervals)
@@ -56,6 +63,30 @@ def test_take4_interprets_the_melody_and_varies_every_players_attacks():
     for take in takes.values():
         velocities = [event.velocity for event in take.events if event.on]
         assert all(first != second for first, second in zip(velocities, velocities[1:]))
+
+
+def test_walk_breakdown_and_five_hit_ending():
+    composition = build_take4(Conductor(), SCORE, FONT, PercussionDirection(), seed=0)
+    takes = {track.name: track.instrumentalist for track in composition.tracks}
+    bass = takes["walking-bass1"]
+    walking = [event for event in bass.events if event.on
+               and (event.beat < BREAK_BEAT or RETURN_BEAT <= event.beat < ENDING_BEAT)]
+    assert [event.beat for event in walking] == [
+        *range(BREAK_BEAT), *range(RETURN_BEAT, ENDING_BEAT)
+    ]
+    assert all(28 <= event.pitch <= 48 for event in walking)
+    attacks = {event.beat: event.pitch for event in walking}
+    for start in (INTRO_BEATS, RETURN_BEAT):
+        assert attacks[start] % 12 == 11  # Bmaj7
+        assert attacks[start + 2] % 12 == 2  # D7 at beat 3
+
+    stabs = [BREAK_BEAT + 4 * bar + hit for bar, hits in enumerate(BREAK_HITS) for hit in hits]
+    for take in takes.values():
+        assert [event.beat for event in take.events if event.on
+                and BREAK_BEAT <= event.beat < RETURN_BEAT] == stabs
+        assert [event.beat for event in take.events if event.on and event.beat >= ENDING_BEAT] == [
+            *range(ENDING_BEAT, ENDING_BEAT + 5)
+        ]
 
 
 def test_conductor_velocity_suggestions_can_raise_or_lower_a_phrase():

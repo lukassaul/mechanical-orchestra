@@ -1,4 +1,4 @@
-"""Short pitched riffs played with the percussionists' rhythm rules."""
+"""Pitched riffs and sustained phrases with the percussionists' rhythm rules."""
 
 from dataclasses import dataclass, replace
 from random import Random
@@ -13,6 +13,7 @@ from .percussion import PercussionDirection, Percussionist
 class MelodyRiffPlayer(Percussionist):
     pitch_weights: tuple[int, int, int, int] = (70, 10, 10, 10)
     preferred_rhythms: tuple[str, ...] = ()
+    sustain_weights: tuple[int, int, int] = (100, 0, 0)
 
     def choose_measure(
         self,
@@ -41,6 +42,11 @@ class MelodyRiffPlayer(Percussionist):
             if event.on:
                 pitch = rng.choices(choices, weights=self.pitch_weights)[0]
                 events.extend(self.hit(event.beat, pitch, event.velocity))
+        if direction.hold_notes and any(self.sustain_weights[1:]):
+            bars = rng.choices((0, 1, 2), weights=self.sustain_weights)[0]
+            if bars:
+                attack = replace(events[0], beat=0)
+                return attack, MidiEvent(4 * bars, attack.pitch, 0, False)
         return tuple(events)
 
     def transposed(self, semitones: int) -> "MelodyRiffPlayer":

@@ -120,7 +120,7 @@ def build_take2(
         soloist, bar_chance=None, anchors=tuple(range(0, soloist.pulses_per_bar * 4, 4)),
         double_chance=0.25, miss_chance=0.08, offbeat_chance=0.45,
     )
-    solo_direction = replace(direction, solo=10)
+    solo_direction = replace(direction, solo=10, hold_notes=False)
     solo_events = tuple(
         replace(event, beat=offset + event.beat / 2)
         for offset in range(0, solo_beats, 2)

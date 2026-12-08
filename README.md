@@ -72,9 +72,9 @@ The command writes `take2.wav`. Use `--seed` to try a different soloist and groo
 .venv/bin/python -m mechanical_orchestra.take3 --key E
 ```
 
-Take3 adds marimba, pizzicato strings, muted trumpet, and electric piano to the 21-player Take2 rhythm section. The melody players strike short notes around the conductor's key and repeat their riffs. They can borrow rhythms from any earlier measure in the ambient sound history. Written notes from the conductor take precedence for the specified measure.
+Take3 adds marimba, pizzicato strings, muted trumpet, electric piano, piccolo, organ, and violin to the 21-player Take2 rhythm section. Piccolo, organ, and violin sometimes stretch a note across one or two measures. The melody players choose pitches around the conductor's key, repeat riffs, and can borrow rhythms from any earlier measure in the ambient sound history. Written notes from the conductor take precedence for the specified measure, including while a note is held.
 
-The command writes `take3.wav`. The ensemble returns from the double-time solo a whole step higher, including the drum tuning, and all 25 players close with five hits.
+The command writes `take3.wav`. The ensemble returns from the double-time solo a whole step higher, including the drum tuning, and all 28 players close with five hits.
 
 ## Next milestones
 

@@ -1,4 +1,4 @@
-"""Play the Take2 rhythm section with four pitched riff players."""
+"""Play the Take2 rhythm section with seven melody players."""
 
 from math import isfinite
 from pathlib import Path
@@ -45,6 +45,27 @@ def create_melody_players(soundfont: Path, tonic: int) -> tuple[MelodyRiffPlayer
             repeat_bars=8, initial_bars=8, velocity=92, double_chance=0.22,
             miss_chance=0.10, offbeat_chance=0.38, gain=0.64,
             pitch_weights=(65, 10, 15, 10), preferred_rhythms=("snare1", "low-tom1", "mid-tom1"),
+        ),
+        MelodyRiffPlayer(
+            "piccolo1", FluidSynthInstrument(soundfont, program=72), (84 + tonic,), (2, 10),
+            repeat_bars=4, initial_bars=2, velocity=77, double_chance=0.20,
+            miss_chance=0.11, offbeat_chance=0.46, gain=0.38,
+            pitch_weights=(55, 10, 20, 15), preferred_rhythms=("shaker1", "triangle1"),
+            sustain_weights=(75, 20, 5),
+        ),
+        MelodyRiffPlayer(
+            "organ1", FluidSynthInstrument(soundfont, program=19, effect="leslie"),
+            (48 + tonic,), (0, 8), repeat_bars=8, initial_bars=5,
+            velocity=77, double_chance=0.11, miss_chance=0.04, offbeat_chance=0.20, gain=0.48,
+            pitch_weights=(80, 5, 5, 10), preferred_rhythms=("kick1", "low-tom1"),
+            sustain_weights=(35, 40, 25),
+        ),
+        MelodyRiffPlayer(
+            "violin1", FluidSynthInstrument(soundfont, program=40), (72 + tonic,), (0, 8, 16),
+            repeat_bars=6, initial_bars=4, velocity=82, double_chance=0.14,
+            miss_chance=0.08, offbeat_chance=0.32, gain=0.52, pulses_per_bar=6,
+            pitch_weights=(60, 10, 15, 15), preferred_rhythms=("conga1", "woodblock1"),
+            sustain_weights=(50, 30, 20),
         ),
     )
 

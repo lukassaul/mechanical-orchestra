@@ -136,6 +136,7 @@ class Conductor:
         patterns: dict[str, tuple[MidiEvent, ...]] = {}
         takes: dict[str, list[MidiEvent]] = {name: [] for name in names}
         last_accent: dict[str, int] = {}
+        releases: dict[str, MidiEvent] = {}
 
         for bar in range(piece.bars):
             written = score.get(bar, {})
@@ -169,6 +170,19 @@ class Conductor:
                 leader = followers.get(player.name)
                 if leader is not None and leader in current and player.name not in written:
                     current[player.name] = player.follow_measure(current[leader])
+
+            for name, measure in current.items():
+                carried = releases.pop(name, None)
+                if carried is not None:
+                    # A written cue can interrupt a held note before its scheduled release.
+                    current[name] = (replace(carried, beat=0),) + measure if name in written else (carried,)
+                elif measure and measure[-1].beat > piece.beats_per_bar:
+                    release = measure[-1]
+                    if bar + 1 < piece.bars:
+                        releases[name] = replace(release, beat=release.beat - piece.beats_per_bar)
+                        current[name] = measure[:-1]
+                    else:
+                        current[name] = measure[:-1] + (replace(release, beat=piece.beats_per_bar),)
 
             previous = current.copy()
             if unison_opening and bar == 0:

@@ -21,6 +21,7 @@ class PercussionDirection:
     volume: float = 0.75
     solo: int = 5
     repeat_bars: int | None = None
+    hold_notes: bool = True
 
     def __post_init__(self) -> None:
         if not 0 <= self.volume <= 1:
